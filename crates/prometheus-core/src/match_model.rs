@@ -320,17 +320,18 @@ impl Order2MatchModel {
             sse: Sse::new(SSE_MIX_WEIGHT),
             sse2: Sse2::new(SSE2_MIX_WEIGHT),
             // 256 last-byte × 8 bit_pos × 8 match buckets = 16384 contexts.
-            // APM_MODE=2: 32768; APM_MODE=3: 65536 hashed (last,bit_cxt,mb).
+            // APM_MODE=2/6: 32768; APM_MODE=3/4/5: 65536 hashed (last,bit_cxt,mb).
             apm: Apm::new(match APM_MODE {
-                2 => 32768,
-                3 => 65536,
+                2 | 6 => 32768,
+                3 | 4 | 5 => 65536,
                 _ => 16384,
             })
             .with_rate_shift(APM_RATE_SHIFT),
-            apm2: if APM_MODE == 1 {
-                Some(Apm::new(16384).with_rate_shift(APM_RATE_SHIFT))
-            } else {
-                None
+            // APM2 chain: mode1 (legacy), 4 (16k), 5 (32k richer), 6 (with mode2 primary).
+            apm2: match APM_MODE {
+                1 | 4 | 6 => Some(Apm::new(16384).with_rate_shift(APM_RATE_SHIFT)),
+                5 => Some(Apm::new(32768).with_rate_shift(APM_RATE_SHIFT)),
+                _ => None,
             },
             bit_cxt: 1,
             last_class: 8,
@@ -448,14 +449,14 @@ impl Model for Order2MatchModel {
         let p = self.sse2.refine(p, self.bit_cxt, self.last_class);
         // APM: last_byte × bit_pos × match_bucket (richer than SSE bit_cxt alone).
         let cxt = match APM_MODE {
-            2 => {
+            2 | 6 => {
                 // Fold prev_byte into a 32k map.
                 let raw = ((self.prev_byte as usize) << 14)
                     ^ ((self.last_byte as usize) << 6)
                     ^ ((bp << 3) | mb);
                 raw & 32767
             }
-            3 => {
+            3 | 4 | 5 => {
                 // Full bit_cxt path into 64k: hash(last, bit_cxt, mb).
                 let mut h = (self.last_byte as u32).wrapping_mul(0x9e37_79b1);
                 h ^= self.bit_cxt as u32;
@@ -469,9 +470,17 @@ impl Model for Order2MatchModel {
         let mut pout = Self::mix_w(p, p12_to_p16(p12), APM_MIX_WEIGHT);
         if let Some(apm2) = self.apm2.as_mut() {
             // Complementary o2 hash: prev_byte × bit_cxt_lo × mb (≠ primary last×bp×mb).
-            let c2 = ((self.prev_byte as usize) << 6)
-                | (((self.bit_cxt as usize) & 7) << 3)
-                | mb;
+            // Mode5: richer 32k cxt with prev×last×bp×mb.
+            let c2 = if APM_MODE == 5 {
+                let raw = ((self.prev_byte as usize) << 14)
+                    ^ ((self.last_byte as usize) << 6)
+                    ^ ((bp << 3) | mb);
+                raw & 32767
+            } else {
+                ((self.prev_byte as usize) << 6)
+                    | (((self.bit_cxt as usize) & 7) << 3)
+                    | mb
+            };
             let p12b = apm2.predict(p16_to_p12(pout), c2);
             pout = Self::mix_w(pout, p12_to_p16(p12b), APM2_MIX_WEIGHT);
         }

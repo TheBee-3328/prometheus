@@ -27,7 +27,7 @@ pub const MIX_WEIGHT: [u32; 5] = [120, 160, 190, 230, 245];
 pub const STRUCT_MIX_WEIGHT: u32 = 12;
 
 /// Blend weight (0..=255) of order-1 into order-2 before match/struct mix.
-pub const ORDER1_MIX_WEIGHT: u32 = 8;
+pub const ORDER1_MIX_WEIGHT: u32 = 12;
 
 /// Hashed order-3 table bits (size = 1 << this).
 pub const ORDER3_BITS: usize = 28;
@@ -64,14 +64,14 @@ pub const SSE_MODE: u32 = 0;
 /// Word-model hash table bits.
 pub const WORD_BITS: usize = 26;
 /// Blend weight (0..=255) of word model into CM mix (before match/SSE).
-pub const WORD_MIX_WEIGHT: u32 = 64;
+pub const WORD_MIX_WEIGHT: u32 = 56;
 /// Word context enrichment: 0=baseline, 1=prev, 2=prev+pos, 3=pos, 4=weak-prev+pos.
 pub const WORD_CTX_MODE: u32 = 0;
 /// If 1, mix word model only on checksum hit (skip flat 1/2 dilution).
 pub const WORD_HIT_GATE: u32 = 1;
 
 /// Second SSE (byte-class context) blend weight.
-pub const SSE2_MIX_WEIGHT: u32 = 192;
+pub const SSE2_MIX_WEIGHT: u32 = 112;
 
 /// Blend weight (0..=255) of order-0 into CM mix.
 pub const ORDER0_MIX_WEIGHT: u32 = 40;
@@ -91,7 +91,7 @@ pub const PROSE_BITS: usize = 26;
 /// 9=prev-only, 10=cap+wpos.
 pub const PROSE_MODE: u32 = 8;
 /// Blend weight (0..=255) of prose residual into CM mix (before match/SSE).
-pub const PROSE_MIX_WEIGHT: u32 = 24;
+pub const PROSE_MIX_WEIGHT: u32 = 20;
 /// If 1, mix prose only when match is inactive (len < MIN_MIX_LEN).
 pub const PROSE_MATCH_GATE: u32 = 0;
 /// If 1, prose uses StateMap cells; else u8 n0/n1 counts.
@@ -102,10 +102,11 @@ pub const APM_MIX_WEIGHT: u32 = 224;
 /// APM adaptation shift (larger = slower). Careful default.
 pub const APM_RATE_SHIFT: u32 = 7;
 /// APM chain mode: 0=tip single APM, 1=APM2 hashed (prev×bit_cxt), 2=APM n=32768 richer cxt,
-/// 3=APM n=65536 hash(last,bit_cxt,mb).
-pub const APM_MODE: u32 = 3;
-/// Second APM blend weight when APM_MODE!=0 (0..=255).
-pub const APM2_MIX_WEIGHT: u32 = 160;
+/// 3=APM n=65536 hash(last,bit_cxt,mb), 4=mode3 primary + APM2 secondary chain,
+/// 5=mode3 primary + APM2 32k richer cxt, 6=mode2 primary + APM2 secondary.
+pub const APM_MODE: u32 = 4;
+/// Second APM blend weight when APM_MODE enables APM2 (0..=255).
+pub const APM2_MIX_WEIGHT: u32 = 144;
 // === END TUNABLE ===
 
 pub const BUF_SIZE: usize = 1 << BUF_BITS;
