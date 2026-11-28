@@ -1,4 +1,9 @@
-# ORCH RESUME
-Tip SCORE=**20163922** (P2-CM4 KEEP). Prior MIX3=20268625.
-Next: spawn residual lane. Neural blocked. Adv pending.
-On KEEP: orch_keep_land.sh → Discord → spawn next
+# ORCH RESUME (post-reinstall)
+
+See **`HANDOFF.md`** for full bootstrap.
+
+**Tip SCORE=20163922** @ `3ae064b` (P2-CM4 KEEP). Prior MIX3=20268625.
+
+**Live:** finish `agent/p2-mix4` @ `a97c823` (slice best Δ≈−29257, judge pending) → KEEP/THROW → spawn next.
+
+Neural blocked. On KEEP: `scripts/orch/orch_keep_land.sh` → Discord → spawn next.

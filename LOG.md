@@ -483,3 +483,7 @@ Prune monotonically helps but still above main. Likely THROW soon.
 ## 2026-11-27T06:34Z — P2-CM4 KEEP SCORE=20163922
 - Winner: O3_MIX=100 O4_MIX=88 O7_BITS=27 O7_MIX=32
 - Δ vs MIX3: −104703 · RT=OK · peak RSS 9577MB
+
+## 2026-11-28T22:39Z — HANDOFF for server reinstall
+- Tip SCORE 20163922 on main; MIX4 WIP pushed agent/p2-mix4@a97c823 (slice Δ≈−29257, judge pending)
+- See HANDOFF.md
