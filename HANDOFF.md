@@ -133,6 +133,11 @@ Orch tick prompt (abbrev): tip SCORE=20163922; govern MIX4→KEEP/THROW; never i
 
 ---
 
+## 5b. Discord + judge harness (pushed)
+
+- `scripts/orch/discord_notify.js` + `discord_webhook.url` (rotate webhook if repo is public)
+- Updated `judge.sh` / `JUDGE.md`: GB5 time ceilings + RAM=NO_CAP (replaces old 4h/9GB on tip)
+
 ## 6. Do not lose
 
 1. **`main` tip 20163922** and locked param stack  

@@ -39,8 +39,7 @@ SCORE = COMPRESSED_BYTES + DECOMPRESSOR_BYTES
 
 where `DECOMPRESSOR_BYTES` = stripped decompressor executable + every auxiliary file it reads at runtime (dictionaries, weights). Documented in `JUDGE.md`. Compressor size is **not** added to our SCORE (dev convenience); official submission would need to account for it.
 
-**Dev time/RAM soft limits** (enwik8): compression ≤ 30 min, decompression ≤ 30 min, peak RSS ≤ 4 GB.  
-**enwik9 hard limits** (must stay under): peak RSS ≤ 10 GB; wall time target ≤ 50 h single-core equivalent on a ~Geekbench5≈1300–1400 machine (align with contest machines).
+**Time / RAM (Phase 2):** see `PROMETHEUS_PHASE2_LIMITS.md`. Working ceiling = `0.8 × (70000/T)` hours **per direction** (single-core Geekbench 5 `T`; assumed **1650** until measured on this host). Default development: **no hard RAM cap**; always record peak RSS. Official submission still requires ≤ **10 GB** RAM (ceiling-test only when operator asks) and ≤ **100 GB** temp disk.
 
 ---
 

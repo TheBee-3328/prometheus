@@ -22,7 +22,7 @@
 → Prefer **enriching high-value paths** (SSE/APM chain, o3/o5, word/indirect) over low-value (struct/o1). Whitespace lane already REJECT.
 
 ## Goal
-Add contexts / mixer depth / SSE-APM chain only if **SCORE↓** under budget rule (bytes per CPU-hour and per GB). Working ceilings 4 h/dir, 9 GB.
+Add contexts / mixer depth / SSE-APM chain only if **SCORE↓** under budget rule (bytes per CPU-hour gate; per-GB informational). Time working ceiling `0.8×(70000/T)` h/dir; default RAM=NO_CAP — see `PROMETHEUS_PHASE2_LIMITS.md`.
 
 ## Method
 One hypothesis family per cycle. Slice gate −15 KB @ 25 MiB then enwik8. Integer/fixed-point only. Adv 10/10 before KEEP.

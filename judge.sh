@@ -85,10 +85,38 @@ ROUNDTRIP2="${WORK}/${DATASET}.roundtrip2"
 TIME_COMP="${WORK}/time_compress.txt"
 TIME_DECOMP="${WORK}/time_decompress.txt"
 
-# Working ceilings (Phase 2 provisional until host Geekbench T is measured).
-# Official Hutter: each program < 70000/T hours, peak RAM ≤ 10 GB (hrules.htm).
-WALL_LIMIT_SECONDS="${PROMETHEUS_WALL_LIMIT_SECONDS:-14400}"  # 4h per direction
-RAM_LIMIT_MB="${PROMETHEUS_RAM_LIMIT_MB:-9216}"              # 9 GB working ceiling
+# Limits: see PROMETHEUS_PHASE2_LIMITS.md (replaces 4h / 9GB working ceilings).
+# Official Hutter: each program < 70000/T hours (single-core GB5 T); peak RAM ≤ 10 GB.
+# T: measured file, else env, else assumed 1650 (published avg — not a measurement).
+GB5_T_FILE="${ROOT}/.prometheus_gb5_t"
+if [[ -n "${PROMETHEUS_GB5_T:-}" ]]; then
+  GB5_T="${PROMETHEUS_GB5_T}"
+  GB5_T_SOURCE=env
+elif [[ -f "${GB5_T_FILE}" ]]; then
+  GB5_T="$(tr -d '[:space:]' < "${GB5_T_FILE}")"
+  GB5_T_SOURCE=measured
+else
+  GB5_T=1650
+  GB5_T_SOURCE=assumed
+fi
+TIME_MARGIN="${PROMETHEUS_TIME_MARGIN:-0.8}"
+# H hours, working ceiling seconds = 0.8 * (70000/T) * 3600
+read -r H_HOURS WALL_LIMIT_SECONDS <<EOF
+$(awk -v t="${GB5_T}" -v m="${TIME_MARGIN}" 'BEGIN{
+  if (t+0 <= 0) t=1650;
+  h=70000.0/t;
+  w=m*h*3600.0;
+  printf "%.6f %.0f", h, w+0.5
+}')
+EOF
+# Optional override of working ceiling in seconds (rare).
+if [[ -n "${PROMETHEUS_WALL_LIMIT_SECONDS:-}" ]]; then
+  WALL_LIMIT_SECONDS="${PROMETHEUS_WALL_LIMIT_SECONDS}"
+fi
+# Default: no hard RAM cap. Ceiling test only when operator sets PROMETHEUS_RAM_CEILING_TEST=1.
+RAM_CEILING_TEST="${PROMETHEUS_RAM_CEILING_TEST:-0}"
+RAM_LIMIT_MB="${PROMETHEUS_RAM_LIMIT_MB:-10240}"  # official 10 GB; used only in ceiling-test mode
+OFFICIAL_RAM_MB=10240
 
 fail_only() {
   # Hygiene: never emit SCORE=… on failure.
@@ -213,18 +241,46 @@ RAM_TIME_GB_H="$(awk -v kb="${PEAK_RSS_KB}" -v c="${COMPRESS_SECONDS}" -v d="${D
 WALL_TOTAL_SECONDS="$(awk -v c="${COMPRESS_SECONDS}" -v d="${DECOMPRESS_SECONDS}" 'BEGIN{printf "%.2f", c+d}')"
 CPU_TOTAL_SECONDS="$(awk -v c="${CPU_COMPRESS_SECONDS}" -v d="${CPU_DECOMPRESS_SECONDS}" 'BEGIN{printf "%.2f", c+d}')"
 
-# Limit verdicts (working ceilings; not a substitute for official 70000/T)
+# Per-direction time vs working ceiling (0.8 × 70000/T hours)
+COMPRESS_TIME_LIMIT=PASS
+DECOMPRESS_TIME_LIMIT=PASS
+awk -v c="${COMPRESS_SECONDS}" -v lim="${WALL_LIMIT_SECONDS}" \
+  'BEGIN{ if (c+0 > lim+0) exit 1 }' || COMPRESS_TIME_LIMIT=FAIL
+awk -v d="${DECOMPRESS_SECONDS}" -v lim="${WALL_LIMIT_SECONDS}" \
+  'BEGIN{ if (d+0 > lim+0) exit 1 }' || DECOMPRESS_TIME_LIMIT=FAIL
 TIME_LIMIT_PASS=PASS
-awk -v c="${COMPRESS_SECONDS}" -v d="${DECOMPRESS_SECONDS}" -v lim="${WALL_LIMIT_SECONDS}" \
-  'BEGIN{ if (c>lim || d>lim) exit 1 }' || TIME_LIMIT_PASS=FAIL
-RAM_LIMIT_PASS=PASS
-if [[ "${PEAK_RSS_MB}" -gt "${RAM_LIMIT_MB}" ]]; then
-  RAM_LIMIT_PASS=FAIL
+if [[ "${COMPRESS_TIME_LIMIT}" != "PASS" || "${DECOMPRESS_TIME_LIMIT}" != "PASS" ]]; then
+  TIME_LIMIT_PASS=FAIL
+fi
+
+# RAM mode
+if [[ "${RAM_CEILING_TEST}" == "1" ]]; then
+  if [[ "${PEAK_RSS_MB}" -gt "${RAM_LIMIT_MB}" ]]; then
+    RAM_MODE=FAIL
+  else
+    RAM_MODE=PASS
+  fi
+else
+  RAM_MODE=NO_CAP
+fi
+
+# Submission labelling (dev results are never "submittable" without ceiling test)
+if [[ "${RAM_CEILING_TEST}" == "1" && "${RAM_MODE}" == "PASS" ]]; then
+  RAM_LABEL="CEILING_TEST_PASS"
+elif [[ "${PEAK_RSS_MB}" -gt "${OFFICIAL_RAM_MB}" ]]; then
+  RAM_LABEL="OVER_10GB_NOT_SUBMITTABLE_AS_IS"
+else
+  RAM_LABEL="UNVERIFIED_FOR_10GB"
 fi
 
 cat > "${WORK}/resources.json" <<EOF
 {
   "dataset": "${DATASET}",
+  "gb5_t": ${GB5_T},
+  "gb5_t_source": "${GB5_T_SOURCE}",
+  "h_hours": ${H_HOURS},
+  "working_ceiling_s": ${WALL_LIMIT_SECONDS},
+  "time_margin": ${TIME_MARGIN},
   "compress_wall_s": ${COMPRESS_SECONDS},
   "decompress_wall_s": ${DECOMPRESS_SECONDS},
   "wall_total_s": ${WALL_TOTAL_SECONDS},
@@ -234,21 +290,32 @@ cat > "${WORK}/resources.json" <<EOF
   "peak_rss_mb": ${PEAK_RSS_MB},
   "peak_rss_kb": ${PEAK_RSS_KB},
   "ram_time_gb_h": ${RAM_TIME_GB_H},
-  "wall_limit_s": ${WALL_LIMIT_SECONDS},
-  "ram_limit_mb": ${RAM_LIMIT_MB},
+  "compress_time_limit": "${COMPRESS_TIME_LIMIT}",
+  "decompress_time_limit": "${DECOMPRESS_TIME_LIMIT}",
   "time_limit_pass": "${TIME_LIMIT_PASS}",
-  "ram_limit_pass": "${RAM_LIMIT_PASS}",
+  "ram_mode": "${RAM_MODE}",
+  "ram_label": "${RAM_LABEL}",
+  "ram_ceiling_test": $([ "${RAM_CEILING_TEST}" == "1" ] && echo true || echo false),
+  "ram_limit_mb": ${RAM_LIMIT_MB},
   "orig_sha256": "${ORIG_HASH}",
   "roundtrip_sha256": "${RT_HASH}",
   "archive_sha256": "${COMP_HASH}",
   "hutter_peak_ram_limit_gb": 10,
-  "under_10gb_ram": $([ "${PEAK_RSS_MB}" -le 10240 ] && echo true || echo false)
+  "under_10gb_ram": $([ "${PEAK_RSS_MB}" -le "${OFFICIAL_RAM_MB}" ] && echo true || echo false)
 }
 EOF
 
-echo "ROUNDTRIP=OK COMPRESSED=${COMPRESSED_BYTES} DECOMPRESSOR=${DECOMPRESSOR_BYTES} SCORE=${SCORE} COMPRESS_SECONDS=${COMPRESS_SECONDS} DECOMPRESS_SECONDS=${DECOMPRESS_SECONDS} PEAK_RSS_MB=${PEAK_RSS_MB} CPU_COMPRESS_SECONDS=${CPU_COMPRESS_SECONDS} CPU_DECOMPRESS_SECONDS=${CPU_DECOMPRESS_SECONDS} CPU_TOTAL_SECONDS=${CPU_TOTAL_SECONDS} WALL_TOTAL_SECONDS=${WALL_TOTAL_SECONDS} RAM_TIME_GB_H=${RAM_TIME_GB_H} TIME_LIMIT=${TIME_LIMIT_PASS} RAM_LIMIT=${RAM_LIMIT_PASS} ORIG_SHA256=${ORIG_HASH} ROUNDTRIP_SHA256=${RT_HASH} ARCHIVE_SHA256=${COMP_HASH}"
+echo "ROUNDTRIP=OK COMPRESSED=${COMPRESSED_BYTES} DECOMPRESSOR=${DECOMPRESSOR_BYTES} SCORE=${SCORE} COMPRESS_SECONDS=${COMPRESS_SECONDS} DECOMPRESS_SECONDS=${DECOMPRESS_SECONDS} PEAK_RSS_MB=${PEAK_RSS_MB} CPU_COMPRESS_SECONDS=${CPU_COMPRESS_SECONDS} CPU_DECOMPRESS_SECONDS=${CPU_DECOMPRESS_SECONDS} CPU_TOTAL_SECONDS=${CPU_TOTAL_SECONDS} WALL_TOTAL_SECONDS=${WALL_TOTAL_SECONDS} RAM_TIME_GB_H=${RAM_TIME_GB_H} GB5_T=${GB5_T} GB5_T_SOURCE=${GB5_T_SOURCE} H_HOURS=${H_HOURS} WORKING_CEILING_S=${WALL_LIMIT_SECONDS} COMPRESS_TIME_LIMIT=${COMPRESS_TIME_LIMIT} DECOMPRESS_TIME_LIMIT=${DECOMPRESS_TIME_LIMIT} TIME_LIMIT=${TIME_LIMIT_PASS} RAM=${RAM_MODE} RAM_LABEL=${RAM_LABEL} ORIG_SHA256=${ORIG_HASH} ROUNDTRIP_SHA256=${RT_HASH} ARCHIVE_SHA256=${COMP_HASH}"
 
-if [[ "${TIME_LIMIT_PASS}" != "PASS" || "${RAM_LIMIT_PASS}" != "PASS" ]]; then
-  echo "judge.sh: working ceiling FAIL TIME_LIMIT=${TIME_LIMIT_PASS} RAM_LIMIT=${RAM_LIMIT_PASS}" >&2
-  exit 1
+# Time working-ceiling fail → cannot become best (exit 1).
+# RAM: only fail exit when ceiling-test mode reports FAIL.
+EXIT_RC=0
+if [[ "${TIME_LIMIT_PASS}" != "PASS" ]]; then
+  echo "judge.sh: time working ceiling FAIL COMPRESS=${COMPRESS_TIME_LIMIT} DECOMPRESS=${DECOMPRESS_TIME_LIMIT} (T=${GB5_T} ${GB5_T_SOURCE} H=${H_HOURS}h working=${WALL_LIMIT_SECONDS}s)" >&2
+  EXIT_RC=1
 fi
+if [[ "${RAM_CEILING_TEST}" == "1" && "${RAM_MODE}" == "FAIL" ]]; then
+  echo "judge.sh: 10 GB ceiling test FAIL PEAK_RSS_MB=${PEAK_RSS_MB} LIMIT=${RAM_LIMIT_MB}" >&2
+  EXIT_RC=1
+fi
+exit "${EXIT_RC}"

@@ -2,6 +2,8 @@
 
 Phase 0 harness for PROMETHEUS. Measures the internal SCORE from `SPEC.md` without changing that contract.
 
+**Limits:** `PROMETHEUS_PHASE2_LIMITS.md` (time = main budget; default RAM = no cap).
+
 ## Nix
 
 This project is Nix-only for authoritative builds.
@@ -42,7 +44,12 @@ Release profile (`Cargo.toml`): `opt-level = "z"`, `lto = true`, `codegen-units 
 **Success** — one summary line (includes SCORE):
 
 ```
-ROUNDTRIP=OK COMPRESSED=<bytes> DECOMPRESSOR=<bytes> SCORE=<sum> COMPRESS_SECONDS=<n> DECOMPRESS_SECONDS=<n> PEAK_RSS_MB=<n> CPU_* WALL_TOTAL_SECONDS=<n> RAM_TIME_GB_H=<n> TIME_LIMIT=PASS|FAIL RAM_LIMIT=PASS|FAIL ORIG_SHA256=<hex> ROUNDTRIP_SHA256=<hex> ARCHIVE_SHA256=<hex>
+ROUNDTRIP=OK COMPRESSED=<bytes> DECOMPRESSOR=<bytes> SCORE=<sum>
+COMPRESS_SECONDS=<n> DECOMPRESS_SECONDS=<n> PEAK_RSS_MB=<n> CPU_* WALL_TOTAL_SECONDS=<n> RAM_TIME_GB_H=<n>
+GB5_T=<n> GB5_T_SOURCE=assumed|measured|env H_HOURS=<n> WORKING_CEILING_S=<n>
+COMPRESS_TIME_LIMIT=PASS|FAIL DECOMPRESS_TIME_LIMIT=PASS|FAIL TIME_LIMIT=PASS|FAIL
+RAM=NO_CAP|PASS|FAIL RAM_LABEL=UNVERIFIED_FOR_10GB|OVER_10GB_NOT_SUBMITTABLE_AS_IS|CEILING_TEST_PASS
+ORIG_SHA256=<hex> ROUNDTRIP_SHA256=<hex> ARCHIVE_SHA256=<hex>
 ```
 
 **Failure** — exactly:
@@ -59,16 +66,28 @@ Also writes `judge_work/resources.json` and `judge_work/<dataset>.hashes.txt`.
 |---|---|
 | `ROUNDTRIP` | `OK` iff decompress succeeds, `cmp` + SHA256 match original; compress×2 archive hash match; decompress×2 under clean `env -i` |
 | `COMPRESSED` / `DECOMPRESSOR` / `SCORE` | Only on success. `SCORE = COMPRESSED + DECOMPRESSOR` (+ aux) |
-| `COMPRESS_SECONDS` / `DECOMPRESS_SECONDS` | Wall seconds (GNU `%e`) |
-| `PEAK_RSS_MB` | Max peak RSS; official Hutter ≤ 10240 MB |
-| `CPU_*` | `%U+%S` single-core seconds |
-| `TIME_LIMIT` | Working ceiling: wall ≤ 4 h/direction (`PROMETHEUS_WALL_LIMIT_SECONDS`, default 14400) |
-| `RAM_LIMIT` | Working ceiling: peak ≤ 9 GB (`PROMETHEUS_RAM_LIMIT_MB`, default 9216) |
+| `COMPRESS_SECONDS` / `DECOMPRESS_SECONDS` | Wall seconds (GNU `%e`), each judged alone |
+| `PEAK_RSS_MB` | Max peak RSS (always recorded) |
+| `GB5_T` / `H_HOURS` / `WORKING_CEILING_S` | Single-core Geekbench 5 T; hard limit H=70000/T h; working=0.8×H |
+| `COMPRESS_TIME_LIMIT` / `DECOMPRESS_TIME_LIMIT` | Per-direction PASS/FAIL vs working ceiling |
+| `TIME_LIMIT` | PASS iff both directions PASS |
+| `RAM` | `NO_CAP` (default) or `PASS`/`FAIL` when `PROMETHEUS_RAM_CEILING_TEST=1` |
+| `RAM_LABEL` | Submission hygiene label (see limits addendum) |
 | `ORIG_SHA256` / `ROUNDTRIP_SHA256` / `ARCHIVE_SHA256` | Hashes for audit |
 
-Exit `0` only when `ROUNDTRIP=OK` **and** both working ceilings PASS.
+Exit `0` when `ROUNDTRIP=OK` **and** time working ceilings PASS, **and** (if ceiling-test mode) `RAM=PASS`. Default mode does **not** fail on RSS.
 
-**Env:** judge always `unset CARGO_TARGET_DIR` so a poisoned worktree target cannot supply a stale binary.
+**Env:**
+
+| Var | Default | Role |
+|--|--|--|
+| `PROMETHEUS_GB5_T` | from `.prometheus_gb5_t` or **1650 assumed** | Override T |
+| `PROMETHEUS_TIME_MARGIN` | `0.8` | Fraction of H for working ceiling |
+| `PROMETHEUS_WALL_LIMIT_SECONDS` | derived | Rare absolute override |
+| `PROMETHEUS_RAM_CEILING_TEST` | unset/`0` | `1` → hard 10 GB gate |
+| `PROMETHEUS_RAM_LIMIT_MB` | `10240` | Ceiling-test limit |
+
+Judge always `unset CARGO_TARGET_DIR` so a poisoned worktree target cannot supply a stale binary.
 
 ## DECOMPRESSOR byte accounting
 
