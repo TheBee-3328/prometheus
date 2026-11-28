@@ -2,7 +2,7 @@
 
 **Written:** 2026-11-28T22:40Z  
 **Repo:** https://github.com/TheBee-3328/prometheus.git  
-**Resume from:** `origin/main` @ **`3ae064b`** (and WIP branch `origin/agent/p2-mix4` @ **`a97c823`**)
+**Resume from:** `origin/main` @ **`7bd8836`** (and WIP branch `origin/agent/p2-mix4` @ **`a97c823`**)
 
 ---
 
@@ -14,7 +14,7 @@
 | enwik9 | 173961591 | Stale B5 re-measure on older tip — **not** re-validated on current tip |
 
 - Tip record: `best.json` · narrative: `STATUS.md` · `LOG.md` · `ORCH_RESUME.md`
-- Tip commit on main tip-record: `6046c92` / docs `3ae064b`
+- Tip SCORE commit: `6046c92` · HANDOFF commit: `7bd8836`
 - **Δ chain (recent):** O6 20415163 → IND2 20353480 (−61683) → MIX3 20268625 (−84855) → **CM4 20163922 (−104703)**
 
 ### Locked params on `main` (do not regress)
@@ -84,7 +84,7 @@ Prefer tip `judge.sh` from `main` unless you intentionally want the 9 GB worki
 ```bash
 git clone https://github.com/TheBee-3328/prometheus.git
 cd prometheus
-git checkout main   # expect 3ae064b or newer
+git checkout main   # expect **7bd8836** (HANDOFF) or newer
 # datasets
 # place enwik8 + enwik9 at repo root (100MB / ~954MB)
 # nix develop
